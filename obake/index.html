@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>おばけから逃げろ！学校の夜</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background-color: #0b1021;
+      color: #f0f4ff;
+      font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    /* 上部ステータスバー */
+    #hud {
+      width: 840px;
+      max-width: 98vw;
+      background: linear-gradient(180deg, #162244, #0f1730);
+      border: 3px solid #3c548a;
+      border-bottom: none;
+      border-radius: 12px 12px 0 0;
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      box-shadow: 0 -2px 15px rgba(0, 0, 0, 0.5);
+    }
+
+    .hud-title {
+      font-size: 1.15rem;
+      font-weight: bold;
+      color: #ffe066;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+    }
+
+    .hud-stats {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 1.05rem;
+      font-weight: bold;
+    }
+
+    .stat-box {
+      background: rgba(0, 0, 0, 0.35);
+      padding: 5px 12px;
+      border-radius: 8px;
+      border: 1px solid #3c548a;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    #timer-text.danger {
+      color: #ff6b6b;
+      animation: pulse 0.6s infinite alternate;
+    }
+
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.1); }
+    }
+
+    .hud-controls {
+      font-size: 0.85rem;
+      color: #b8c7ea;
+    }
+
+    /* ゲームエリア */
+    #game-container {
+      position: relative;
+      width: 840px;
+      max-width: 98vw;
+      border: 3px solid #3c548a;
+      border-radius: 0 0 12px 12px;
+      overflow: hidden;
+      background-color: #0e1324;
+      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.7);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      background-color: #11182c;
+    }
+
+    /* メッセージトースト（鍵をゲット！など） */
+    #toast {
+      position: absolute;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 224, 102, 0.95);
+      color: #1c1917;
+      font-size: 1.35rem;
+      font-weight: bold;
+      padding: 8px 24px;
+      border-radius: 999px;
+      border: 3px solid #ffffff;
+      box-shadow: 0 4px 20px rgba(255, 224, 102, 0.7);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 5;
+      white-space: nowrap;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(4px);
+    }
+
+    /* オーバーレイ画面（開始・クリア・ゲームオーバー） */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(7, 11, 24, 0.86);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      z-index: 10;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .overlay h1 {
+      font-size: 2.3rem;
+      color: #ffe066;
+      text-shadow: 0 4px 12px rgba(255, 200, 0, 0.45);
+      margin-bottom: 14px;
+    }
+
+    .overlay .emoji-banner {
+      font-size: 3.2rem;
+      margin-bottom: 14px;
+      letter-spacing: 8px;
+    }
+
+    .overlay p {
+      max-width: 560px;
+      font-size: 1.05rem;
+      line-height: 1.65;
+      color: #dce6ff;
+      margin-bottom: 24px;
+    }
+
+    .btn {
+      background: linear-gradient(180deg, #ffd43b, #fab005);
+      color: #1a1a2e;
+      border: 3px solid #fff3bf;
+      border-radius: 999px;
+      padding: 14px 36px;
+      font-size: 1.25rem;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 6px 0 #b07d00, 0 10px 20px rgba(0, 0, 0, 0.4);
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    .btn:hover {
+      filter: brightness(1.06);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 0 #b07d00, 0 12px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #b07d00;
+    }
+
+    /* スマホやマウスでも押しやすい補助ボタン */
+    #touch-hint {
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: #8ea4d2;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 上部UI -->
+  <div id="hud">
+    <div class="hud-title">🏫 おばけから逃げろ！学校の夜</div>
+    <div class="hud-stats">
+      <div class="stat-box">⏱ 残り時間: <span id="timer-text">90</span>秒</div>
+      <div class="stat-box">🔑 鍵: <span id="keys-text">0/3</span> <span id="key-icons"></span></div>
+    </div>
+    <div class="hud-controls">操作: ⬆⬇⬅➡ 矢印キー</div>
+  </div>
+
+  <!-- ゲーム画面 -->
+  <div id="game-container">
+    <canvas id="gameCanvas" width="840" height="560"></canvas>
+    <div id="toast">鍵をゲット！</div>
+
+    <!-- タイトル画面 -->
+    <div id="start-screen" class="overlay">
+      <div class="emoji-banner">🎒 🔑 👻</div>
+      <h1>おばけから逃げろ！学校の夜</h1>
+      <p>
+        夜の学校に忘れ物を取りに来たあなた。<br />
+        ところが、学校には怖いおばけが住んでいました！<br />
+        校内に隠された <strong>3つの鍵</strong> を集めて、<br />
+        <strong>正面玄関</strong> から脱出しましょう！
+      </p>
+      <button id="start-btn" class="btn">ゲームスタート</button>
+    </div>
+
+    <!-- ゲームクリア画面 -->
+    <div id="clear-screen" class="overlay hidden">
+      <div class="emoji-banner">🎉 🏃‍♂️ ✨</div>
+      <h1>やったー！学校から脱出成功！</h1>
+      <p id="clear-detail">3つの鍵を集めて、無事に夜の学校から逃げ出せました！</p>
+      <button id="clear-retry-btn" class="btn">もう一度遊ぶ</button>
+    </div>
+
+    <!-- ゲームオーバー画面 -->
+    <div id="gameover-screen" class="overlay hidden">
+      <div class="emoji-banner">👻 😱 💦</div>
+      <h1>残念！おばけに捕まっちゃった！</h1>
+      <p id="gameover-detail">次は鍵を早く集めて、おばけから逃げ切ろう！</p>
+      <button id="retry-btn" class="btn">もう一度遊ぶ</button>
+    </div>
+  </div>
+
+  <div id="touch-hint">※ 矢印キーを押し続けるとスムーズに移動できます。鍵を3つ集めると下の「正面玄関」が開きます。</div>
+
+  
+<script>
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  // UI要素
+  const timerText = document.getElementById("timer-text");
+  const keysText = document.getElementById("keys-text");
+  const keyIcons = document.getElementById("key-icons");
+  const toast = document.getElementById("toast");
+
+  const startScreen = document.getElementById("start-screen");
+  const clearScreen = document.getElementById("clear-screen");
+  const gameoverScreen = document.getElementById("gameover-screen");
+  const clearDetail = document.getElementById("clear-detail");
+  const gameoverDetail = document.getElementById("gameover-detail");
+
+  const startBtn = document.getElementById("start-btn");
+  const clearRetryBtn = document.getElementById("clear-retry-btn");
+  const retryBtn = document.getElementById("retry-btn");
+
+  // マップ設定 (21列 x 14行, 1マス = 40px -> 840 x 560)
+  const TILE = 40;
+  const COLS = 21;
+  const ROWS = 14;
+
+  const BASE_MAP = [
+    "#W###W###W#W###W###W#",
+    "#..D...#.....#...T..#",
+    "#..D...#..S..#..T...#",
+    "#......#.....#......#",
+    "###.######.######.###",
+    "#L..................#",
+    "#L..###...#...###..L#",
+    "#...#.#..#.#..#.#...#",
+    "#...#.#..#.#..#.#...#",
+    "#..D#.#..#.#..#.#D..#",
+    "#...###.......###...#",
+    "#...................#",
+    "#..L.............L..#",
+    "#########EEE#########"
+  ];
+
+  const ROOM_LABELS = [
+    { text: "1-1 教室", x: 3.5, y: 1.5 },
+    { text: "階段", x: 10.5, y: 1.5 },
+    { text: "職員室", x: 16.5, y: 1.5 },
+    { text: "ろ う か", x: 10.5, y: 5.5 },
+    { text: "正面玄関", x: 10.5, y: 12.6 }
+  ];
+
+  const STARS = [
+    { x: 6, y: 8 }, { x: 22, y: 12 }, { x: 32, y: 6 },
+    { x: 14, y: 18 }, { x: 28, y: 20 }
+  ];
+
+  let gameState = "start";
+  let timeLeft = 90;
+  let lastTimestamp = 0;
+  let toastTimer = null;
+  let animationId = null;
+
+  const keysPressed = {
+    ArrowUp: false,
+    ArrowDown: false,
+    ArrowLeft: false,
+    ArrowRight: false
+  };
+
+  const player = {
+    x: 10.5 * TILE,
+    y: 5.5 * TILE,
+    radius: 11,
+    speed: 150,
+    dirX: 0,
+    dirY: -1
+  };
+
+  const ghost = {
+    homeX: 10.5 * TILE,
+    homeY: 2.5 * TILE,
+    x: 10.5 * TILE,
+    y: 2.5 * TILE,
+    radius: 11,
+    speed: 105,
+    chaseDistance: 210,
+    giveUpDistance: 300,
+    chasing: false
+  };
+
+  let keys = [];
+  let collectedKeys = 0;
+  let doorOpen = false;
+  let doorJustOpened = false;
+
+  function resetGame() {
+    timeLeft = 90;
+    collectedKeys = 0;
+    doorOpen = false;
+    doorJustOpened = false;
+
+    player.x = 10.5 * TILE;
+    player.y = 5.5 * TILE;
+
+    ghost.x = ghost.homeX;
+    ghost.y = ghost.homeY;
+    ghost.chasing = false;
+
+    keys = [
+      { x: 2.5 * TILE, y: 2.5 * TILE, collected: false },
+      { x: 18.5 * TILE, y: 2.5 * TILE, collected: false },
+      { x: 18.5 * TILE, y: 11.5 * TILE, collected: false }
+    ];
+
+    updateHUD();
+    timerText.classList.remove("danger");
+    hideToast();
+  }
+
+  function updateHUD() {
+    timerText.textContent = Math.ceil(timeLeft);
+    keysText.textContent = `${collectedKeys}/3`;
+    keyIcons.textContent = "🔑".repeat(collectedKeys);
+    if (timeLeft <= 15 && gameState === "playing") {
+      timerText.classList.add("danger");
+    } else {
+      timerText.classList.remove("danger");
+    }
+  }
+
+  function showToast(message) {
+    toast.textContent = message;
+    toast.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.classList.remove("show");
+    }, 2200);
+  }
+
+  function hideToast() {
+    toast.classList.remove("show");
+    if (toastTimer) clearTimeout(toastTimer);
+  }
+
+  function isWallTile(col, row) {
+    if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return true;
+    const ch = BASE_MAP[row][col];
+    if (ch === "#" || ch === "W") return true;
+    if (ch === "E" && !doorOpen) return true;
+    return false;
+  }
+
+  function collidesWithWall(x, y, radius) {
+    const offset = radius * 0.7;
+    const checkPoints = [
+      [x - offset, y - offset],
+      [x + offset, y - offset],
+      [x - offset, y + offset],
+      [x + offset, y + offset]
+    ];
+
+    for (const [px, py] of checkPoints) {
+      const c = Math.floor(px / TILE);
+      const r = Math.floor(py / TILE);
+      if (isWallTile(c, r)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function moveEntity(entity, dx, dy) {
+    if (dx !== 0) {
+      const nextX = entity.x + dx;
+      if (!collidesWithWall(nextX, entity.y, entity.radius)) {
+        entity.x = nextX;
+      } else if (!collidesWithWall(nextX, entity.y - 8, entity.radius)) {
+        entity.x = nextX;
+        entity.y -= 3;
+      } else if (!collidesWithWall(nextX, entity.y + 8, entity.radius)) {
+        entity.x = nextX;
+        entity.y += 3;
+      }
+    }
+    if (dy !== 0) {
+      const nextY = entity.y + dy;
+      if (!collidesWithWall(entity.x, nextY, entity.radius)) {
+        entity.y = nextY;
+      } else if (!collidesWithWall(entity.x - 8, nextY, entity.radius)) {
+        entity.y = nextY;
+        entity.x -= 3;
+      } else if (!collidesWithWall(entity.x + 8, nextY, entity.radius)) {
+        entity.y = nextY;
+        entity.x += 3;
+      }
+    }
+  }
+
+  function update(dt) {
+    if (gameState !== "playing") return;
+
+    timeLeft -= dt;
+    if (timeLeft <= 0) {
+      timeLeft = 0;
+      updateHUD();
+      triggerGameOver("時間切れ！夜の学校から逃げ出せなかった…");
+      return;
+    }
+    updateHUD();
+
+    let moveX = 0;
+    let moveY = 0;
+    if (keysPressed.ArrowUp) moveY -= 1;
+    if (keysPressed.ArrowDown) moveY += 1;
+    if (keysPressed.ArrowLeft) moveX -= 1;
+    if (keysPressed.ArrowRight) moveX += 1;
+
+    if (moveX !== 0 && moveY !== 0) {
+      const inv = 1 / Math.SQRT2;
+      moveX *= inv;
+      moveY *= inv;
+    }
+
+    moveEntity(player, moveX * player.speed * dt, moveY * player.speed * dt);
+
+    let gotNewKey = false;
+    for (const key of keys) {
+      if (!key.collected) {
+        const dist = Math.hypot(player.x - key.x, player.y - key.y);
+        if (dist < player.radius + 18) {
+          key.collected = true;
+          gotNewKey = true;
+        }
+      }
+    }
+
+    if (gotNewKey) {
+      collectedKeys = keys.filter((k) => k.collected).length;
+      updateHUD();
+
+      if (collectedKeys >= 3 && !doorOpen) {
+        doorOpen = true;
+        doorJustOpened = true;
+        showToast("鍵をゲット！正面玄関が開いた！");
+      } else {
+        showToast(`鍵をゲット！（${collectedKeys}/3）`);
+      }
+    }
+
+    // 正面玄関（ゴール）判定：Eマスの周辺（row 12〜13, col 9〜11）に入ったらクリア
+    if (doorOpen) {
+      const pCol = Math.floor(player.x / TILE);
+      const pRow = Math.floor(player.y / TILE);
+      if (pRow >= 13 || (BASE_MAP[pRow] && BASE_MAP[pRow][pCol] === "E")) {
+        triggerClear();
+        return;
+      }
+    }
+
+    const distToPlayer = Math.hypot(player.x - ghost.x, player.y - ghost.y);
+
+    if (!ghost.chasing && distToPlayer < ghost.chaseDistance) {
+      ghost.chasing = true;
+    } else if (ghost.chasing && distToPlayer > ghost.giveUpDistance) {
+      ghost.chasing = false;
+    }
+
+    const targetX = ghost.chasing ? player.x : ghost.homeX;
+    const targetY = ghost.chasing ? player.y : ghost.homeY;
+    const dx = targetX - ghost.x;
+    const dy = targetY - ghost.y;
+    const distToTarget = Math.hypot(dx, dy);
+
+    if (distToTarget > 2) {
+      const speed = ghost.chasing ? ghost.speed : ghost.speed * 0.85;
+      const stepX = (dx / distToTarget) * speed * dt;
+      const stepY = (dy / distToTarget) * speed * dt;
+
+      const prevX = ghost.x;
+      const prevY = ghost.y;
+      moveEntity(ghost, stepX, stepY);
+
+      if (Math.hypot(ghost.x - prevX, ghost.y - prevY) < 0.2) {
+        moveEntity(ghost, -stepY * 1.1, stepX * 1.1);
+      }
+    }
+
+    const hitDist = Math.hypot(player.x - ghost.x, player.y - ghost.y);
+    if (hitDist < player.radius + ghost.radius - 4) {
+      triggerGameOver("おばけに見つかって捕まっちゃった！");
+    }
+  }
+
+  function triggerClear() {
+    gameState = "clear";
+    clearDetail.textContent = `残り時間 ${Math.ceil(timeLeft)}秒 で脱出成功！お見事です！`;
+    clearScreen.classList.remove("hidden");
+  }
+
+  function triggerGameOver(reasonText) {
+    gameState = "gameover";
+    gameoverDetail.textContent = reasonText;
+    gameoverScreen.classList.remove("hidden");
+  }
+
+  function draw(time) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const ch = BASE_MAP[r][c];
+        const x = c * TILE;
+        const y = r * TILE;
+
+        ctx.fillStyle = (r + c) % 2 === 0 ? "#2e3340" : "#292e3a";
+        ctx.fillRect(x, y, TILE, TILE);
+
+        if (ch === "#") {
+          ctx.fillStyle = "#162d59";
+          ctx.fillRect(x, y, TILE, TILE);
+          ctx.strokeStyle = "#264785";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x + 1, y + 1, TILE - 2, TILE - 2);
+        } else if (ch === "W") {
+          ctx.fillStyle = "#162d59";
+          ctx.fillRect(x, y, TILE, TILE);
+          ctx.fillStyle = "#080f26";
+          ctx.fillRect(x + 4, y + 6, TILE - 8, TILE - 12);
+
+          ctx.fillStyle = "#fff8b8";
+          for (const s of STARS) {
+            ctx.fillRect(x + (s.x % 24) + 6, y + (s.y % 18) + 8, 2, 2);
+          }
+          if (c === 10 || c === 1 || c === 19) {
+            ctx.fillStyle = "#ffe066";
+            ctx.beginPath();
+            ctx.arc(x + 26, y + 15, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#080f26";
+            ctx.beginPath();
+            ctx.arc(x + 23, y + 13, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.strokeStyle = "#7da2e0";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x + 4, y + 6, TILE - 8, TILE - 12);
+        } else if (ch === "E") {
+          if (doorOpen) {
+            const glow = 0.75 + Math.sin(time / 180) * 0.25;
+            ctx.fillStyle = `rgba(32, 201, 151, ${glow})`;
+            ctx.fillRect(x, y, TILE, TILE);
+            ctx.strokeStyle = "#e6fcf5";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4);
+            ctx.fillStyle = "#0b2e24";
+            ctx.font = "bold 11px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("EXIT", x + TILE / 2, y + 24);
+          } else {
+            ctx.fillStyle = "#6b4423";
+            ctx.fillRect(x, y, TILE, TILE);
+            ctx.strokeStyle = "#a47148";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4);
+            ctx.font = "16px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("🔒", x + TILE / 2, y + 26);
+          }
+        } else if (ch === "D") {
+          ctx.fillStyle = "#8d6e63";
+          ctx.fillRect(x + 6, y + 10, TILE - 12, TILE - 18);
+          ctx.fillStyle = "#d7ccc8";
+          ctx.fillRect(x + 10, y + 12, 10, 6);
+        } else if (ch === "L") {
+          ctx.fillStyle = "#4f6d7a";
+          ctx.fillRect(x + 6, y + 4, TILE - 12, TILE - 8);
+          ctx.strokeStyle = "#90a4ae";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x + 8, y + 6, TILE - 16, TILE - 12);
+        } else if (ch === "S") {
+          ctx.fillStyle = "#424b5f";
+          ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+          ctx.fillStyle = "#63708d";
+          for (let i = 0; i < 4; i++) {
+            ctx.fillRect(x + 4, y + 6 + i * 8, TILE - 8, 4);
+          }
+        } else if (ch === "T") {
+          ctx.fillStyle = "#5c4d7d";
+          ctx.fillRect(x + 5, y + 8, TILE - 10, TILE - 16);
+          ctx.fillStyle = "#e0d7f5";
+          ctx.fillRect(x + 9, y + 12, 12, 8);
+        }
+      }
+    }
+
+    ctx.font = "bold 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+    for (const label of ROOM_LABELS) {
+      ctx.fillText(label.text, label.x * TILE, label.y * TILE);
+    }
+
+    const pulse = Math.sin(time / 220) * 4;
+    for (const key of keys) {
+      if (key.collected) continue;
+      const grad = ctx.createRadialGradient(key.x, key.y, 4, key.x, key.y, 20 + pulse);
+      grad.addColorStop(0, "rgba(255, 230, 80, 0.95)");
+      grad.addColorStop(1, "rgba(255, 230, 80, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(key.x, key.y, 20 + pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = "24px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("🔑", key.x, key.y + Math.sin(time / 260) * 2);
+    }
+
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 11, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#e03131";
+    ctx.fillRect(-10, -2, 20, 12);
+    ctx.fillStyle = "#ffe0bd";
+    ctx.beginPath();
+    ctx.arc(0, -4, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffd43b";
+    ctx.beginPath();
+    ctx.arc(0, -7, 11, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(-13, -7, 26, 4);
+    ctx.fillStyle = "#212529";
+    ctx.beginPath();
+    ctx.arc(-4, -2, 1.8, 0, Math.PI * 2);
+    ctx.arc(4, -2, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255, 135, 135, 0.7)";
+    ctx.beginPath();
+    ctx.arc(-7, 1, 2.2, 0, Math.PI * 2);
+    ctx.arc(7, 1, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    const floatY = Math.sin(time / 180) * 3;
+    ctx.translate(ghost.x, ghost.y + floatY);
+
+    const auraColor = ghost.chasing ? "rgba(255, 80, 80, 0.35)" : "rgba(200, 225, 255, 0.25)";
+    ctx.fillStyle = auraColor;
+    ctx.beginPath();
+    ctx.arc(0, 0, 21, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#f8f9fa";
+    ctx.beginPath();
+    ctx.arc(0, -2, 13, Math.PI, 0);
+    ctx.lineTo(13, 10);
+    ctx.lineTo(6, 6);
+    ctx.lineTo(0, 11);
+    ctx.lineTo(-6, 6);
+    ctx.lineTo(-13, 10);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = ghost.chasing ? "#fa5252" : "#212529";
+    ctx.beginPath();
+    ctx.arc(-5, -2, 2.6, 0, Math.PI * 2);
+    ctx.arc(5, -2, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#212529";
+    ctx.beginPath();
+    ctx.ellipse(0, 4, ghost.chasing ? 4.5 : 3, ghost.chasing ? 3.5 : 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (ghost.chasing) {
+      ctx.fillStyle = "#ff4d4d";
+      ctx.font = "bold 18px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("!", 0, -20);
+    }
+    ctx.restore();
+  }
+
+  function gameLoop(timestamp) {
+    if (!lastTimestamp) lastTimestamp = timestamp;
+    const dt = Math.min((timestamp - lastTimestamp) / 1000, 0.05);
+    lastTimestamp = timestamp;
+
+    update(dt);
+    draw(timestamp);
+
+    animationId = requestAnimationFrame(gameLoop);
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key in keysPressed) {
+      e.preventDefault();
+      keysPressed[e.key] = true;
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (e.key in keysPressed) {
+      keysPressed[e.key] = false;
+    }
+  });
+
+  function startGame() {
+    startScreen.classList.add("hidden");
+    clearScreen.classList.add("hidden");
+    gameoverScreen.classList.add("hidden");
+    resetGame();
+    gameState = "playing";
+    lastTimestamp = performance.now();
+  }
+
+  startBtn.addEventListener("click", startGame);
+  clearRetryBtn.addEventListener("click", startGame);
+  retryBtn.addEventListener("click", startGame);
+
+  resetGame();
+  animationId = requestAnimationFrame(gameLoop);
+</script>
+
+
+
+</body>
+</html>
